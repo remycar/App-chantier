@@ -12,7 +12,7 @@ import { genererRapport, nomFichierRapport } from './rapport.js';
 import { exporterVisite, importerFichier, partagerOuTelecharger } from './sauvegarde.js';
 import { longueurM, fmtM } from './dessin.js';
 
-const VERSION_APPLI = '1.0.2';
+const VERSION_APPLI = '1.0.3';
 const REVETEMENTS = ['Terre', 'Espace vert', 'Enrobé', 'Béton', 'Pavés', 'Gravier', 'Dallage', 'Autre'];
 const ACCES = ['Trappe', 'Clé', 'Tournevis', 'Échelle nécessaire', 'Par logement', 'Non trouvé', 'Autre'];
 
@@ -167,7 +167,7 @@ function photosLien(lien) {
 // Prise de photo : <input type=file capture> ouvre directement l'appareil photo sur iOS et Android.
 // L'image est réduite (grand côté 2560 px, JPEG 88 %) pour tenir des centaines de photos sur l'appareil,
 // sauf si le réglage "Conserver les originaux" est activé.
-function prendrePhoto(lien, depuisGalerie = false) {
+function prendrePhoto(lien, depuisGalerie = false, { dossier = null, sansLegende = false } = {}) {
   return new Promise(res => {
     const inp = document.createElement('input');
     inp.type = 'file'; inp.accept = 'image/*';
@@ -183,14 +183,14 @@ function prendrePhoto(lien, depuisGalerie = false) {
           const blob = reglages.originaux ? f : await reduireImage(f, 2560, 0.88);
           const id = uid('ph');
           await db.putFichier(id, blob);                 // 1) la photo est écrite sur l'appareil
-          const p = { id, fichier: id, legende: '', lien: lien || null, prisLe: Date.now(), nomOrigine: f.name };
+          const p = { id, fichier: id, legende: '', lien: lien || null, dossier, prisLe: Date.now(), nomOrigine: f.name };
           visite.photos.push(p); ajoutees.push(p);        // 2) puis rattachée à la visite
           changer();
         } catch (e) { console.error(e); alerte('Photo non enregistrée : ' + (e.message || e)); }
       }
       await sauverMaintenant();
       toast(ajoutees.length > 1 ? ajoutees.length + ' photos enregistrées' : 'Photo enregistrée');
-      if (ajoutees.length === 1) await editerPhoto(ajoutees[0]);
+      if (ajoutees.length === 1 && !sansLegende) await editerPhoto(ajoutees[0]);
       res(ajoutees);
     };
     inp.click();
@@ -248,6 +248,20 @@ async function afficherVignettes(el, lien, apres) {
   el.append(plus, gal);
 }
 
+// ---- Dossiers de photos (arborescence libre : Bâtiment 1 / Combles ...) ----
+const dossiers = () => (visite.dossiers ||= []);
+const dossier = id => dossiers().find(d => d.id === id);
+function cheminDossier(id) {
+  const l = []; let d = dossier(id);
+  while (d) { l.unshift(d.nom); d = dossier(d.parent); }
+  return l.join(' / ');
+}
+// liste à plat, dans l'ordre de l'arbre (pour les menus et le PDF)
+function arbreDossiers(parent = null, prof = 0, acc = []) {
+  dossiers().filter(d => (d.parent || null) === parent).sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { numeric: true }))
+    .forEach(d => { acc.push({ d, prof }); arbreDossiers(d.id, prof + 1, acc); });
+  return acc;
+}
 async function editerPhoto(p) {
   const url = await db.urlFichier(p.fichier);
   return new Promise(res => {
@@ -255,13 +269,14 @@ async function editerPhoto(p) {
     v.innerHTML = `<img src="${url}" alt="">
       <div class="barre">
         <input type="text" placeholder="Légende (ex. coffret existant façade SE)" value="${esc(p.legende)}">
-        <select style="max-width:220px">${cibles().map(c => `<option value="${esc(c.v)}" ${c.v === lienVersCle(p.lien) ? 'selected' : ''}>${esc(c.t)}</option>`).join('')}</select>
+        <select style="max-width:220px" title="Rattachement">${cibles().map(c => `<option value="${esc(c.v)}" ${c.v === lienVersCle(p.lien) ? 'selected' : ''}>${esc(c.t)}</option>`).join('')}</select>
+        <select style="max-width:200px" title="Dossier" data-dos><option value="">📁 (racine)</option>${arbreDossiers().map(({ d, prof }) => `<option value="${d.id}" ${d.id === p.dossier ? 'selected' : ''}>📁 ${'  '.repeat(prof)}${esc(d.nom)}</option>`).join('')}</select>
         <button class="btn petit danger" data-s>Supprimer</button>
         <button class="btn petit primaire" data-ok>OK</button>
       </div>`;
     document.body.appendChild(v);
     const inp = $('input', v), sel = $('select', v);
-    const fin = () => { p.legende = inp.value.trim(); p.lien = cleVersLien(sel.value); changer(); v.remove(); res(); };
+    const fin = () => { p.legende = inp.value.trim(); p.lien = cleVersLien(sel.value); p.dossier = $('[data-dos]', v).value || null; changer(); v.remove(); res(); };
     $('[data-ok]', v).onclick = fin;
     $('[data-s]', v).onclick = async () => {
       if (!(await confirmer('Supprimer cette photo de la visite ?', 'Supprimer', true))) return;
@@ -297,7 +312,7 @@ function majBandeauExport() {
 const app = {
   get visite() { return visite; }, changer, toast, saisie, choix, confirmer, alerte,
   prochainBatiment, assurerBatiment, renommerBatiment, creerBatiment, optionsBatiments, choisirBatiment, chipsRevetement, brancherChips,
-  photosDe, delierPhotos, prendrePhoto, afficherVignettes, libelleLien
+  photosDe, delierPhotos, prendrePhoto, afficherVignettes, libelleLien, cheminDossier, arbreDossiers
 };
 
 function entete(titre, retour) {
@@ -596,24 +611,90 @@ function ongletRaccordement(c) {
   const ph = () => afficherVignettes($('#r-ph', c), { rubrique: 'Raccordement et existant' }, ph); ph();
 }
 
+let dossierCourant = null;   // dossier ouvert dans l'onglet Photos (null = racine)
+let vuePhotos = 'dossiers'; // 'dossiers' ou 'rattachement'
 function ongletPhotos(c) {
-  const rendu = async () => {
-    const groupes = new Map();
-    for (const p of visite.photos) { const k = libelleLien(p.lien); (groupes.get(k) || groupes.set(k, []).get(k)).push(p); }
-    c.innerHTML = `<div class="page"><p class="muted">${visite.photos.length} photo(s). Toucher une photo pour la légender ou changer son rattachement.</p>
-      <h2>Ajouter une photo générale</h2><div class="vignettes" id="ph-new"></div>
-      ${[...groupes.keys()].map((k, i) => `<h3>${esc(k)}</h3><div class="vignettes" data-g="${i}"></div>`).join('')}</div>`;
-    afficherVignettes($('#ph-new', c), null, rendu).then(() => { $('#ph-new', c).querySelectorAll('.vignette').forEach(x => x.remove()); });
-    [...groupes.values()].forEach((l, i) => {
-      const el = c.querySelector(`[data-g="${i}"]`);
-      for (const p of l) {
-        const d = document.createElement('button'); d.className = 'vignette';
-        d.innerHTML = `<img alt="">${p.legende ? `<span class="num">${esc(p.legende.slice(0, 14))}</span>` : ''}`;
-        db.urlFichier(p.fichier).then(u => { if (u) d.querySelector('img').src = u; });
-        d.onclick = async () => { await editerPhoto(p); rendu(); };
-        el.appendChild(d);
-      }
-    });
+  if (dossierCourant && !dossier(dossierCourant)) dossierCourant = null;
+  const vignette = (p, el) => {
+    const d = document.createElement('button'); d.className = 'vignette';
+    d.innerHTML = `<img alt="">${p.legende ? `<span class="num">${esc(p.legende.slice(0, 14))}</span>` : ''}`;
+    db.urlFichier(p.fichier).then(u => { if (u) d.querySelector('img').src = u; });
+    d.onclick = async () => { await editerPhoto(p); rendu(); };
+    el.appendChild(d);
+  };
+  const nbDans = id => { // photos du dossier et de ses sous-dossiers
+    let n = visite.photos.filter(p => p.dossier === id).length;
+    dossiers().filter(d => d.parent === id).forEach(d => n += nbDans(d.id)); return n;
+  };
+  const rendu = () => {
+    const bascule = `<div class="chips" style="margin-bottom:8px"><button class="chip ${vuePhotos === 'dossiers' ? 'on' : ''}" data-vue="dossiers">📁 Dossiers</button>
+      <button class="chip ${vuePhotos === 'rattachement' ? 'on' : ''}" data-vue="rattachement">📍 Par élément du plan</button></div>`;
+    if (vuePhotos === 'rattachement') {
+      const groupes = new Map();
+      for (const p of visite.photos) { const k = libelleLien(p.lien); (groupes.get(k) || groupes.set(k, []).get(k)).push(p); }
+      c.innerHTML = `<div class="page">${bascule}<p class="muted">${visite.photos.length} photo(s), regroupées selon l'élément du plan auquel elles sont rattachées.</p>
+        ${[...groupes.keys()].map((k, i) => `<h3>${esc(k)}</h3><div class="vignettes" data-g="${i}"></div>`).join('')}</div>`;
+      [...groupes.values()].forEach((l, i) => l.forEach(p => vignette(p, c.querySelector(`[data-g="${i}"]`))));
+    } else {
+      const cur = dossierCourant, sous = dossiers().filter(d => (d.parent || null) === cur).sort((a, b) => a.nom.localeCompare(b.nom, 'fr', { numeric: true }));
+      const ici = visite.photos.filter(p => (p.dossier || null) === cur);
+      const fil = [];
+      let d = dossier(cur); while (d) { fil.unshift(d); d = dossier(d.parent); }
+      c.innerHTML = `<div class="page">${bascule}
+        <div class="rangee" style="font-size:15px;margin:4px 0 10px"><button class="btn petit" data-nav="">📁 Photos</button>
+          ${fil.map(x => `› <button class="btn petit" data-nav="${x.id}">${esc(x.nom)}</button>`).join(' ')}</div>
+        <div class="rangee">
+          <button class="btn primaire" id="ph-cam" style="font-size:18px;padding:12px 20px">📷 Prendre des photos${cur ? ' dans « ' + esc(dossier(cur).nom) + ' »' : ''}</button>
+          <button class="btn" id="ph-gal">🖼 Galerie</button>
+        </div>
+        <label class="rangee muted" style="margin:6px 0;flex-wrap:nowrap"><input type="checkbox" id="ph-rafale" ${reglages.rafale !== false ? 'checked' : ''} style="width:20px;height:20px">
+          Mode rafale : enchaîner les photos sans demander la légende (légender ensuite en touchant la photo)</label>
+        <h3>Dossiers</h3>
+        <div class="liste">${sous.map(x => `<div class="item" data-ouvrir="${x.id}"><span style="font-size:22px">📁</span><div class="grow"><div class="nom">${esc(x.nom)}</div>
+          <div class="muted">${nbDans(x.id)} photo(s)</div></div><button class="btn petit" data-ren="${x.id}">Renommer</button>›</div>`).join('') ||
+          '<div class="item muted">Aucun sous-dossier.</div>'}</div>
+        <div class="rangee" style="margin-top:8px"><button class="btn" id="ph-newdos">+ Nouveau dossier${cur ? ' ici' : ''}</button>
+          ${!cur && visite.batiments.length ? '<button class="btn" id="ph-dosbat">+ Un dossier par bâtiment</button>' : ''}
+          ${cur ? '<button class="btn danger" id="ph-supdos">Supprimer ce dossier</button>' : ''}</div>
+        <h3>Photos ${cur ? 'de ce dossier' : 'non classées'} (${ici.length})</h3>
+        <div class="vignettes" id="ph-ici"></div></div>`;
+      ici.forEach(p => vignette(p, $('#ph-ici', c)));
+      c.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => { dossierCourant = b.dataset.nav || null; rendu(); });
+      c.querySelectorAll('[data-ouvrir]').forEach(el => el.onclick = e => { if (e.target.closest('[data-ren]')) return; dossierCourant = el.dataset.ouvrir; rendu(); });
+      c.querySelectorAll('[data-ren]').forEach(b => b.onclick = async () => {
+        const x = dossier(b.dataset.ren), n = (await saisie('Renommer le dossier', x.nom) || '').trim();
+        if (n) { x.nom = n; changer(); rendu(); }
+      });
+      $('#ph-rafale', c).onchange = e => { reglages.rafale = e.target.checked; sauverReglages(); };
+      const prendre = async galerie => {
+        const l = await prendrePhoto(null, galerie, { dossier: cur, sansLegende: reglages.rafale !== false });
+        rendu();
+        // rafale : on repropose tout de suite l'appareil photo, tant que l'utilisateur prend des photos
+        if (!galerie && l.length && reglages.rafale !== false) setTimeout(() => $('#ph-cam')?.focus(), 50);
+      };
+      $('#ph-cam', c).onclick = () => prendre(false);
+      $('#ph-gal', c).onclick = () => prendre(true);
+      $('#ph-newdos', c).onclick = async () => {
+        const n = (await saisie('Nom du dossier', '', 'ex. Bâtiment A2, Combles, Toiture...') || '').trim();
+        if (!n) return;
+        dossiers().push({ id: uid('d'), nom: n, parent: cur }); changer(); rendu();
+      };
+      const db1 = $('#ph-dosbat', c);
+      if (db1) db1.onclick = () => {
+        let n = 0;
+        visite.batiments.forEach(b => { if (!dossiers().some(d => !d.parent && d.nom === 'Bâtiment ' + b.label)) { dossiers().push({ id: uid('d'), nom: 'Bâtiment ' + b.label, parent: null }); n++; } });
+        changer(); toast(n + ' dossier(s) créé(s)'); rendu();
+      };
+      const sd = $('#ph-supdos', c);
+      if (sd) sd.onclick = async () => {
+        const x = dossier(cur);
+        if (!(await confirmer(`Supprimer le dossier « ${esc(x.nom)} » ? Ses photos et sous-dossiers remontent d'un niveau, rien n'est effacé.`, 'Supprimer', true))) return;
+        visite.photos.forEach(p => { if (p.dossier === x.id) p.dossier = x.parent || null; });
+        dossiers().forEach(d => { if (d.parent === x.id) d.parent = x.parent || null; });
+        visite.dossiers = dossiers().filter(d => d !== x); dossierCourant = x.parent || null; changer(); rendu();
+      };
+    }
+    c.querySelectorAll('[data-vue]').forEach(b => b.onclick = () => { vuePhotos = b.dataset.vue; rendu(); });
   };
   rendu();
 }
@@ -653,7 +734,7 @@ function ongletRapport(c) {
     $('#r-pdf', c).disabled = true;
     try {
       await sauverMaintenant();
-      const blob = await genererRapport(v, { libelleLien, progression: t => etat.textContent = t });
+      const blob = await genererRapport(v, { libelleLien, cheminDossier, arbreDossiers, progression: t => etat.textContent = t });
       etat.textContent = `Rapport généré (${(blob.size / 1e6).toFixed(1)} Mo).`;
       await partagerOuTelecharger(blob, nomFichierRapport(v), 'Rapport de visite ' + v.site.nom);
       if ((v.rev || 0) > (v.exportRev || 0) && await confirmer('Exporter aussi la sauvegarde de la visite (pour pouvoir la reprendre plus tard) ?', 'Exporter')) await exporter(v);

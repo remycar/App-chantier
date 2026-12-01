@@ -16,12 +16,24 @@ export const nomPropre = s => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '')
 export async function exporterVisite(v) {
   const zip = new JSZip();
   zip.file('visite.json', JSON.stringify(v, null, 1));
-  const ids = [v.fond, v.calepinage, v.reseauImg, ...v.photos.map(p => p.fichier)].filter(Boolean);
   const manquants = [];
-  for (const id of ids) {
+  // fonds de plan : fichiers/<id>
+  for (const id of [v.fond, v.calepinage, v.reseauImg].filter(Boolean)) {
     const r = await db.get('blobs', id);
-    if (r) zip.file('fichiers/' + id, r.buf, { binary: true });
-    else manquants.push(id);
+    if (r) zip.file('fichiers/' + id, r.buf, { binary: true }); else manquants.push(id);
+  }
+  // photos : rangées comme dans l'appli, lisibles directement sur PC
+  //   photos/<Dossier>/<Sous-dossier>/001_<légende>__<id>.jpg   (l'id après "__" sert à la réimportation)
+  // noms de fichiers Windows : on garde les accents, on retire seulement les caractères interdits
+  const nomFichier = t => String(t || '').replace(/[\\/:*?"<>|\n\r\t]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/[. ]+$/, '');
+  const chemin = id => { const l = []; let d = (v.dossiers || []).find(x => x.id === id); while (d) { l.unshift(nomFichier(d.nom) || 'dossier'); d = (v.dossiers || []).find(x => x.id === d.parent); } return l.join('/'); };
+  let n = 0;
+  for (const p of v.photos) {
+    const r = await db.get('blobs', p.fichier);
+    if (!r) { manquants.push(p.fichier); continue; }
+    const dos = p.dossier ? chemin(p.dossier) : 'Non classées';
+    const ext = r.type === 'image/png' ? 'png' : 'jpg';
+    zip.file(`photos/${dos}/${String(++n).padStart(3, '0')}_${nomFichier(p.legende).slice(0, 50).trim() || 'photo'}__${p.fichier}.${ext}`, r.buf, { binary: true });
   }
   zip.file('LISEZMOI.txt', `Sauvegarde de visite technique : ${v.site.nom}\nExportée le ${new Date().toLocaleString('fr-FR')}\n` +
     `Réimporter ce fichier dans l'appli (Importer un fichier) pour reprendre la visite.\n` +
@@ -57,8 +69,11 @@ async function importerVisite(zip, confirmer) {
   }
   // Fichiers d'abord, document ensuite : jamais de visite qui pointe vers une photo absente
   for (const f of Object.values(zip.files)) {
-    if (f.dir || !f.name.startsWith('fichiers/')) continue;
-    const id = f.name.slice(9);
+    if (f.dir) continue;
+    let id;
+    if (f.name.startsWith('fichiers/')) id = f.name.slice(9);
+    else if (f.name.startsWith('photos/')) { const m = f.name.match(/__([A-Za-z0-9]+)\.[a-z]+$/i); if (!m) continue; id = m[1]; }
+    else continue;
     const buf = await f.async('arraybuffer');
     const type = id.includes(':') || /^ph/.test(id) ? 'image/jpeg' : 'application/octet-stream';
     await db.put('blobs', { id, type: sniffType(buf) || type, buf, taille: buf.byteLength });

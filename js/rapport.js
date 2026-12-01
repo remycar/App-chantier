@@ -70,7 +70,7 @@ function imageLegende() {
   return { data: c.toDataURL('image/png'), w: c.width, h: c.height };
 }
 
-export async function genererRapport(v, { libelleLien, progression = () => {} }) {
+export async function genererRapport(v, { libelleLien, cheminDossier = () => '', arbreDossiers = () => [], progression = () => {} }) {
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4', compress: true });
   doc.setProperties({ title: 'Rapport visite ' + v.site.nom, subject: 'Visite technique photovoltaïque', creator: 'Visite technique PV' });
@@ -188,7 +188,17 @@ export async function genererRapport(v, { libelleLien, progression = () => {} })
     if (p.lien?.rubrique) return [11, 0, p.lien.rubrique, p.prisLe];
     return [12, 0, '', p.prisLe];
   };
-  const photos = [...v.photos].sort((a, b) => { const A = cle(a), B = cle(b); for (let i = 0; i < 4; i++) { if (A[i] < B[i]) return -1; if (A[i] > B[i]) return 1; } return 0; });
+  // ordre : dossiers dans l'ordre de l'arbre (Bâtiment A2, puis ses sous-dossiers...), photos non classées à la fin ;
+  // dans un même dossier, par élément du plan puis par heure de prise
+  const rangDossier = new Map(arbreDossiers().map(({ d }, i) => [d.id, i]));
+  const rd = p => p.dossier && rangDossier.has(p.dossier) ? rangDossier.get(p.dossier) : 1e6;
+  const photos = [...v.photos].sort((a, b) => { const A = [rd(a), ...cle(a)], B = [rd(b), ...cle(b)]; for (let i = 0; i < 5; i++) { if (A[i] < B[i]) return -1; if (A[i] > B[i]) return 1; } return 0; });
+  const legendePhoto = (p, n) => {
+    const ch = p.dossier ? cheminDossier(p.dossier) : '';
+    const li = libelleLien(p.lien);
+    const quoi = [ch, li === 'Photo générale' && ch ? '' : li].filter(Boolean).join(' · ');
+    return `Photo ${n} : ${quoi}${p.legende ? ' - ' + p.legende : ''}`;
+  };
   const parPage1 = 6, parPageSuite = 9;
   let i = 0, page = 0;
   do {
@@ -202,7 +212,7 @@ export async function genererRapport(v, { libelleLien, progression = () => {} })
       const p = photos[i], col = k % 3, rang = Math.floor(k / 3);
       const x = M + col * (cw + gap), yy = 18 + rang * pas;
       imageDans(await imageJPEG(p.fichier, 1400, 0.8), x, yy, cw, ch);
-      texte(`Photo ${i + 1} : ${libelleLien(p.lien)}${p.legende ? ' - ' + p.legende : ''}`, x, yy + ch + 1, { taille: 8.5, largeur: cw, gras: false });
+      texte(legendePhoto(p, i + 1), x, yy + ch + 1, { taille: 8.5, largeur: cw, gras: false });
     }
     if (premiere) {
       if (!photos.length) texte('Aucune photo.', M, 20, { couleur: GRIS });
