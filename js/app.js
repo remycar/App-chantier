@@ -12,7 +12,7 @@ import { genererRapport, nomFichierRapport } from './rapport.js';
 import { exporterVisite, importerFichier, partagerOuTelecharger } from './sauvegarde.js';
 import { longueurM, fmtM } from './dessin.js';
 
-const VERSION_APPLI = '1.0.0';
+const VERSION_APPLI = '1.0.1';
 const REVETEMENTS = ['Terre', 'Espace vert', 'Enrobé', 'Béton', 'Pavés', 'Gravier', 'Dallage', 'Autre'];
 const ACCES = ['Trappe', 'Clé', 'Tournevis', 'Échelle nécessaire', 'Par logement', 'Non trouvé', 'Autre'];
 
@@ -105,6 +105,30 @@ function prochainBatiment() {
 function assurerBatiment(label) {
   if (label && !visite.batiments.some(b => b.label === label)) { visite.batiments.push(nouveauBatiment(label)); changer(); }
 }
+// Demande le nom réel du bâtiment (celui noté par le bailleur à l'entrée : A2, Bât. C, Entrée 3...)
+async function nomBatiment(titre, valeur) {
+  while (true) {
+    const n = (await saisie(titre, valeur, 'Nom noté à l\'entrée : A2, Bât. C, Entrée 3...') || '').trim();
+    if (!n) return null;
+    if (n !== valeur && visite.batiments.some(b => b.label === n)) { await alerte(`Le bâtiment « ${esc(n)} » existe déjà.`); valeur = n; continue; }
+    return n;
+  }
+}
+async function creerBatiment() {
+  const n = await nomBatiment('Nom du bâtiment', prochainBatiment());
+  if (n) assurerBatiment(n);
+  return n;
+}
+// Renomme un bâtiment partout : fiche, symboles du plan (coffret, combles, étiquette), photos
+async function renommerBatiment(ancien) {
+  const n = await nomBatiment('Renommer le bâtiment ' + ancien, ancien);
+  if (!n || n === ancien) return null;
+  visite.objets.forEach(o => { if (o.label === ancien && ['coffret', 'combles', 'batiment'].includes(o.type)) o.label = n; });
+  visite.photos.forEach(p => { if (p.lien?.bat === ancien) p.lien.bat = n; });
+  const b = visite.batiments.find(x => x.label === ancien); if (b) b.label = n;
+  changer(); toast(`Renommé en ${n} partout`);
+  return n;
+}
 const nouveauBatiment = label => ({ id: uid('b'), label, niveaux: '', acces: [], accesDetail: '', charpente: '', coffret: '', lToitCoffret: '', lCoffretPdl: '', notes: '' });
 function optionsBatiments(actuel) {
   const l = visite.batiments.map(b => b.label);
@@ -113,11 +137,11 @@ function optionsBatiments(actuel) {
 }
 async function choisirBatiment(titre) {
   const opts = visite.batiments.map(b => ({ v: b.label, t: b.label }));
-  opts.push({ v: '__nouveau', t: '+ Nouveau bâtiment (' + prochainBatiment() + ')' }, { v: '__aucun', t: 'Sans bâtiment' });
+  opts.push({ v: '__nouveau', t: '+ Nouveau bâtiment…' }, { v: '__aucun', t: 'Sans bâtiment' });
   const r = await choix(titre, opts, null, true);
   if (r === null) return null;
   if (r === '__aucun') return '';
-  if (r === '__nouveau') { const l = prochainBatiment(); assurerBatiment(l); return l; }
+  if (r === '__nouveau') return await creerBatiment();
   return r;
 }
 const chipsRevetement = (sel = []) => REVETEMENTS.map(r => `<button type="button" class="chip ${sel.includes(r) ? 'on' : ''}" data-c="${r}">${r}</button>`).join('');
@@ -272,7 +296,7 @@ function majBandeauExport() {
 // ============================================================================
 const app = {
   get visite() { return visite; }, changer, toast, saisie, choix, confirmer, alerte,
-  prochainBatiment, assurerBatiment, optionsBatiments, choisirBatiment, chipsRevetement, brancherChips,
+  prochainBatiment, assurerBatiment, renommerBatiment, creerBatiment, optionsBatiments, choisirBatiment, chipsRevetement, brancherChips,
   photosDe, delierPhotos, prendrePhoto, afficherVignettes, libelleLien
 };
 
@@ -474,7 +498,7 @@ function ongletBatiments(c) {
   const v = visite;
   const rendu = () => {
     c.innerHTML = `<div class="page">
-      <p class="muted">Un bâtiment est créé automatiquement quand vous placez un coffret ou une étiquette bâtiment sur le plan.</p>
+      <p class="muted">Un bâtiment est créé quand vous placez un coffret, un accès combles ou une étiquette bâtiment sur le plan. Donnez-lui le nom noté à l'entrée (A2, Bât. C...) : « Renommer » le met à jour partout.</p>
       ${v.batiments.map((b, i) => {
         const coffret = v.objets.find(o => o.type === 'coffret' && o.label === b.label);
         const pdl = v.objets.find(o => o.type === 'pdl');
@@ -506,14 +530,9 @@ function ongletBatiments(c) {
       afficherVignettes($('[data-ph]', el), { bat: b.label }, rendu);
       $('[data-sup]', el).onclick = async () => { if (await confirmer(`Supprimer le bâtiment ${b.label} ? Ses photos deviennent des photos générales.`, 'Supprimer', true)) {
         v.batiments.splice(+el.dataset.i, 1); v.photos.forEach(p => { if (p.lien?.bat === b.label) p.lien = null; }); changer(); rendu(); } };
-      $('[data-ren]', el).onclick = async () => {
-        const n = await saisie('Nouveau nom', b.label); if (!n || n === b.label) return;
-        v.objets.forEach(o => { if (o.label === b.label && ['coffret', 'combles', 'batiment'].includes(o.type)) o.label = n; });
-        v.photos.forEach(p => { if (p.lien?.bat === b.label) p.lien.bat = n; });
-        b.label = n; changer(); rendu();
-      };
+      $('[data-ren]', el).onclick = async () => { if (await renommerBatiment(b.label)) rendu(); };
     });
-    $('#b-add', c).onclick = () => { v.batiments.push(nouveauBatiment(prochainBatiment())); changer(); rendu(); };
+    $('#b-add', c).onclick = async () => { if (await creerBatiment()) rendu(); };
   };
   rendu();
 }

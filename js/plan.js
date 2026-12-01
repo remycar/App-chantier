@@ -211,9 +211,9 @@ export function ouvrirPlan(racine, app) {
     const o = { id: nouvelId(), type, pts: [pt] };
     if (type === 'photo') o.num = maxNum('photo') + 1;
     if (type === 'batiment') {
-      const lbl = await app.saisie('Nom du bâtiment', app.prochainBatiment(), 'B1, B2, Bât. A...');
+      const lbl = await app.choisirBatiment('Étiquette de quel bâtiment ?');
       if (!lbl) return;
-      o.label = lbl.trim(); app.assurerBatiment(o.label);
+      o.label = lbl;
     }
     if (type === 'coffret' || type === 'combles') {
       const lbl = await app.choisirBatiment(type === 'coffret' ? 'Coffret AC de quel bâtiment ?' : 'Accès combles de quel bâtiment ?');
@@ -408,7 +408,8 @@ export function ouvrirPlan(racine, app) {
     let h = `<div class="rangee" style="justify-content:space-between"><h3 style="margin:0">${o.type === 'photo' ? 'Repère photo ' + o.num : o.type === 'tranchee' ? 'Tranchée T' + o.num : def.nom + (o.label ? ' ' + esc(o.label) : '')}</h3>
       <button class="btn petit" id="pp-x">Fermer</button></div>`;
     if (o.type === 'coffret' || o.type === 'combles' || o.type === 'batiment')
-      h += `<label class="champ"><span>Bâtiment</span><select id="pp-bat">${app.optionsBatiments(o.label)}</select></label>`;
+      h += `<label class="champ"><span>Bâtiment</span><div class="rangee" style="flex-wrap:nowrap"><select id="pp-bat">${app.optionsBatiments(o.label)}<option value="__nouveau">+ Nouveau bâtiment…</option></select>
+        ${o.label ? '<button class="btn petit" id="pp-ren" type="button">Renommer</button>' : ''}</div></label>`;
     if (o.type === 'texte') h += `<label class="champ"><span>Texte</span><textarea id="pp-texte">${esc(o.texte || '')}</textarea></label>`;
     if (o.type === 'tranchee') {
       h += `<p class="muted">Longueur mesurée sur le plan : <b>${fmtM(L)}</b></p>
@@ -434,7 +435,14 @@ export function ouvrirPlan(racine, app) {
       app.delierPhotos(o.id); E.sel = null; fermerPanneau(); app.changer(); dessiner();
     };
     const lier = (sel, fn) => { const el = $(sel); if (el) el.addEventListener('change', () => { memoriser(); fn(el); app.changer(); dessiner(); }); };
-    lier('#pp-bat', el => { o.label = el.value; if (o.type === 'batiment') app.assurerBatiment(o.label); });
+    const selBat = $('#pp-bat');
+    if (selBat) selBat.addEventListener('change', async () => {
+      let val = selBat.value;
+      if (val === '__nouveau') { val = await app.creerBatiment(); if (!val) { selBat.value = o.label || ''; return; } }
+      memoriser(); o.label = val; app.changer(); dessiner(); ouvrirPanneau(o);
+    });
+    const ren = $('#pp-ren');
+    if (ren) ren.onclick = async () => { if (await app.renommerBatiment(o.label)) { dessiner(); ouvrirPanneau(o); } };
     lier('#pp-texte', el => { o.texte = el.value; });
     lier('#pp-lm', el => { const m = parseFloat(el.value.replace(',', '.')); o.longueurManuelle = m > 0 ? m : null; });
     lier('#pp-rem', el => { o.remarque = el.value; });

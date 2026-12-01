@@ -74,7 +74,11 @@ export function dessinerObjet(ctx, o, k = 1, opts = {}) {
     case 'coffret': // carré bleu + n° bâtiment
       ctx.lineWidth = 5 * k; ctx.fillStyle = '#fff';
       ctx.fillRect(p[0] - S * 0.8, p[1] - S * 0.8, S * 1.6, S * 1.6); ctx.strokeRect(p[0] - S * 0.8, p[1] - S * 0.8, S * 1.6, S * 1.6);
-      if (o.label) { ctx.fillStyle = c; ctx.font = `bold ${Math.round(S * 0.9)}px Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(o.label.replace(/^B/, ''), p[0], p[1] + k); }
+      if (o.label) {
+        // dans le carré : "1" pour B1, sinon les 3 premiers caractères du nom (A2, C, E3...)
+        const court = /^B\d+$/.test(o.label) ? o.label.slice(1) : o.label.replace(/^(bât(iment)?\.?|entrée)\s*/i, '').slice(0, 3);
+        ctx.fillStyle = c; ctx.font = `bold ${Math.round(S * (court.length > 2 ? 0.6 : 0.9))}px Arial`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(court, p[0], p[1] + k);
+      }
       if (o.label) etiquette(ctx, 'AC ' + o.label, p[0], p[1] - S - 16 * k, c, k);
       break;
     case 'combles': // triangle vert
