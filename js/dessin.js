@@ -219,3 +219,25 @@ export function iconeSVG(type) {
   }[type] || '';
   return `<svg viewBox="0 0 26 26" aria-hidden="true">${s}</svg>`;
 }
+
+// Barre d'échelle + flèche nord dessinées par l'appli, quand celles du fond ont été rognées
+// (cadrage refait dans PowerPoint) ou que l'échelle a été calibrée à la main. Plans orientés nord en haut.
+export function dessinerEchelle(ctx, W, H, mParPx) {
+  if (!mParPx) return;
+  const cible = W * 0.18 * mParPx;                       // longueur visée : ~18 % de la largeur
+  const pas = [1, 2, 5, 10, 20, 25, 50, 100, 200, 500].reduce((a, b) => Math.abs(b - cible) < Math.abs(a - cible) ? b : a);
+  const L = pas / mParPx, k = Math.max(0.8, W / 2000);
+  const x = 20 * k, y = H - 20 * k, h = 10 * k;
+  ctx.save();
+  ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.fillRect(x - 8 * k, y - 50 * k, L + 60 * k, 58 * k);
+  ctx.fillStyle = '#000'; ctx.fillRect(x, y - h - 4 * k, L / 2, h);
+  ctx.strokeStyle = '#000'; ctx.lineWidth = 2 * k; ctx.strokeRect(x, y - h - 4 * k, L, h);
+  ctx.font = `bold ${Math.round(22 * k)}px Arial`; ctx.textBaseline = 'bottom';
+  ctx.fillText('0', x, y - h - 8 * k); ctx.textAlign = 'right'; ctx.fillText(pas + ' m', x + L + 40 * k, y - h - 8 * k);
+  // nord
+  const nx = W - 40 * k, ny = 20 * k;
+  ctx.fillStyle = 'rgba(255,255,255,.92)'; ctx.fillRect(nx - 22 * k, ny, 44 * k, 70 * k);
+  ctx.fillStyle = '#000'; ctx.beginPath(); ctx.moveTo(nx, ny + 6 * k); ctx.lineTo(nx + 12 * k, ny + 38 * k); ctx.lineTo(nx - 12 * k, ny + 38 * k); ctx.fill();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillText('N', nx, ny + 64 * k);
+  ctx.restore();
+}

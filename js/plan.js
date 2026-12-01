@@ -6,7 +6,7 @@
 //    le doigt ne dessine plus (anti-appui de paume) sauf si on désactive l'option.
 //  - Souris (PC) : dessine ; molette = zoom ; outil Main pour déplacer.
 
-import { TYPES, COULEURS, dessinerObjet, distanceObjet, longueurM, fmtM, iconeSVG } from './dessin.js';
+import { TYPES, COULEURS, dessinerObjet, distanceObjet, longueurM, fmtM, iconeSVG, dessinerEchelle } from './dessin.js';
 import * as db from './db.js';
 
 const OUTILS = ['main', 'libre', 'texte', 'ligne', 'fleche', 'rect', 'ellipse', '|',
@@ -149,6 +149,7 @@ export function ouvrirPlan(racine, app) {
       ctx.setTransform(dpr * E.vue.s, 0, 0, dpr * E.vue.s, dpr * E.vue.tx, dpr * E.vue.ty);
       if (E.img) ctx.drawImage(E.img, 0, 0);
       else { ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, E.W, E.H); }
+      if (v.echelle?.dessiner) dessinerEchelle(ctx, E.W, E.H, v.echelle.mParPx);
       const liste = v.objets.concat(E.temp ? [E.temp] : [], E.poly ? [E.poly] : []);
       for (const o of liste) {
         if (E.sel === o.id) { // halo de sélection
@@ -395,7 +396,7 @@ export function ouvrirPlan(racine, app) {
     const r = await app.saisie('Longueur réelle du trait (m)', actuel, 'ex. 20', false, 'decimal');
     const m = parseFloat(String(r || '').replace(',', '.'));
     if (!(m > 0)) return;
-    v.echelle = { mParPx: m / px, source: 'calibrée sur le plan' };
+    v.echelle = { mParPx: m / px, source: 'calibrée sur le plan', dessiner: true };
     app.changer(); majInfo(); app.toast('Échelle enregistrée');
   }
 

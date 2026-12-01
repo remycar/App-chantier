@@ -7,7 +7,7 @@
 // Les caractères hors de ce jeu (flèches, émojis...) sont remplacés.
 
 import * as db from './db.js';
-import { TYPES, COULEURS, dessinerObjet, longueurM, fmtM } from './dessin.js';
+import { TYPES, COULEURS, dessinerObjet, longueurM, fmtM, dessinerEchelle } from './dessin.js';
 import { etiquettePolyligne } from './plan.js';
 import { nomPropre } from './sauvegarde.js';
 
@@ -50,6 +50,7 @@ async function imagePlan(v) {
   const x = c.getContext('2d');
   x.fillStyle = '#fff'; x.fillRect(0, 0, W0, H0);
   if (fond) x.drawImage(fond, 0, 0);
+  if (v.echelle?.dessiner) dessinerEchelle(x, W0, H0, v.echelle.mParPx);
   const etiq = etiquettePolyligne(v);
   for (const o of v.objets) dessinerObjet(x, o, 1, { etiquette: etiq });
   return { data: c.toDataURL('image/jpeg', 0.88), w: W0, h: H0 };

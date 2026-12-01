@@ -12,7 +12,7 @@ import { genererRapport, nomFichierRapport } from './rapport.js';
 import { exporterVisite, importerFichier, partagerOuTelecharger } from './sauvegarde.js';
 import { longueurM, fmtM } from './dessin.js';
 
-const VERSION_APPLI = '1.0.1';
+const VERSION_APPLI = '1.0.2';
 const REVETEMENTS = ['Terre', 'Espace vert', 'Enrobé', 'Béton', 'Pavés', 'Gravier', 'Dallage', 'Autre'];
 const ACCES = ['Trappe', 'Clé', 'Tournevis', 'Échelle nécessaire', 'Par logement', 'Non trouvé', 'Autre'];
 
@@ -405,7 +405,7 @@ async function creerVisite(s) {
   v.fond = s.img_plan ? await copierFichier(s.img_plan, v.id + ':fond') : null;
   v.calepinage = s.img_calepinage ? await copierFichier(s.img_calepinage, v.id + ':calepinage') : null;
   v.reseauImg = s.img_reseau ? await copierFichier(s.img_reseau, v.id + ':reseau') : null;
-  if (s.echelle?.m_par_px) v.echelle = { mParPx: s.echelle.m_par_px, source: `barre d'échelle ${s.echelle.m} m du plan` };
+  if (s.echelle?.m_par_px) v.echelle = { mParPx: s.echelle.m_par_px, source: `barre d'échelle ${s.echelle.m} m du plan` + (s.echelle.dessiner ? ' (plan recadré)' : ''), dessiner: !!s.echelle.dessiner };
   await db.instantaneForce(v);
   db.demanderPersistance();
   ouvrirVisite(v.id, 'plan');
