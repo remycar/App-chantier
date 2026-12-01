@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <!-- viewport-fit=cover : utilise tout l'écran sur iPhone (encoche) ; pas de zoom navigateur, le plan gère son propre zoom -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+  <title>Visite technique PV</title>
+  <meta name="theme-color" content="#1F3A5F">
+  <link rel="manifest" href="manifest.webmanifest">
+  <!-- iOS : lancement plein écran depuis l'écran d'accueil -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Visite PV">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header id="topbar">
+    <button id="btn-back" class="icon-btn" hidden aria-label="Retour">‹</button>
+    <h1 id="title">Visites techniques</h1>
+    <span id="save-state" title="État de l'enregistrement"></span>
+    <button id="btn-menu" class="icon-btn" aria-label="Menu">⋮</button>
+  </header>
+  <div id="banner"></div>
+  <main id="view"></main>
+  <div id="modal-root"></div>
+  <div id="toast"></div>
+  <!-- Bibliothèques embarquées (fonctionnent hors ligne) : jsPDF 2.5.2 (MIT), JSZip 3.10.1 (MIT/GPLv3) -->
+  <script src="vendor/jspdf.umd.min.js"></script>
+  <script src="vendor/jszip.min.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
