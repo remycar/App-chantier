@@ -2,7 +2,7 @@
 // Stratégie : "cache d'abord" pour les fichiers de l'appli (versionnés par CACHE).
 // Les données (visites, photos) ne passent PAS par ce cache : elles sont dans IndexedDB.
 // Pour publier une mise à jour : modifier les fichiers ET incrémenter CACHE.
-const CACHE = 'vt-pv-v1.0.3';
+const CACHE = 'vt-pv-v1.0.4';
 const FICHIERS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/db.js', 'js/dessin.js', 'js/plan.js', 'js/rapport.js', 'js/sauvegarde.js',

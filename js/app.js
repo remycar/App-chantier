@@ -12,7 +12,7 @@ import { genererRapport, nomFichierRapport } from './rapport.js';
 import { exporterVisite, importerFichier, partagerOuTelecharger } from './sauvegarde.js';
 import { longueurM, fmtM } from './dessin.js';
 
-const VERSION_APPLI = '1.0.3';
+const VERSION_APPLI = '1.0.4';
 const REVETEMENTS = ['Terre', 'Espace vert', 'Enrobé', 'Béton', 'Pavés', 'Gravier', 'Dallage', 'Autre'];
 const ACCES = ['Trappe', 'Clé', 'Tournevis', 'Échelle nécessaire', 'Par logement', 'Non trouvé', 'Autre'];
 
@@ -791,7 +791,9 @@ async function exporter(v) {
 }
 
 function importer() {
-  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.zip,application/zip';
+  const inp = document.createElement('input'); inp.type = 'file';
+  // pas de filtre « accept » : sur Android, Drive/OneDrive annoncent parfois le zip en application/x-zip-compressed
+  // ou application/octet-stream, et un filtre strict grise le fichier. Le contenu est vérifié à l'import.
   inp.onchange = async () => {
     const f = inp.files[0]; if (!f) return;
     try {
